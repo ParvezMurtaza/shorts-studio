@@ -1,0 +1,12 @@
+{
+  "name": "helium-shorts-studio",
+  "version": "2.0.0",
+  "description": "Synced laptop + phone Shorts Studio PWA combining claude-animation-skills (16 engines) and master-animated-shorts lighting, textures & acting.",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

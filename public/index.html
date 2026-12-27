@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+  <title>Shorts Studio — One-Topic 3D Auto Generator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070a12; --card: #111728; --card2: #0b101d; --line: #23304d;
+      --accent: #ff5b36; --accent2: #ff944d; --ok: #34d399; --warn: #fbbf24; --muted: #8f9fbe; --text: #f4f7ff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% -12%, #1d2c54 0%, var(--bg) 52%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 18px 14px 54px;
+    }
+    .wrap { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 14px; }
+    header { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 900; font-size: 16px; letter-spacing: -0.02em; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 14px var(--accent); }
+    .engine-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 2px; }
+    .pill {
+      font-size: 11px; padding: 4px 9px; border-radius: 99px;
+      background: rgba(17,23,40,0.9); border: 1px solid var(--line); color: var(--muted);
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .pill .pdot { width: 6px; height: 6px; border-radius: 50%; background: #475569; }
+    .pill.on { color: #d8f8ea; border-color: #215743; }
+    .pill.on .pdot { background: var(--ok); }
+    .card {
+      background: rgba(17,23,40,0.94); border: 1px solid var(--line);
+      border-radius: 18px; padding: 15px; box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+    }
+    .label {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--muted); font-weight: 700; margin-bottom: 9px; display: flex; justify-content: space-between;
+    }
+    .styles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+    .sbtn {
+      background: var(--card2); border: 1px solid var(--line); color: #b7c4e0;
+      border-radius: 10px; padding: 8px 4px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .sbtn.active { background: rgba(255,91,54,0.16); border-color: var(--accent); color: #fff; }
+    .row { display: flex; gap: 8px; }
+    input[type="text"] {
+      flex: 1; background: var(--card2); border: 1px solid var(--line); border-radius: 12px;
+      padding: 13px 14px; color: #fff; font-size: 14px; outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--accent); }
+    .cta {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; border: 0; border-radius: 12px; padding: 0 18px;
+      font-weight: 800; font-size: 13px; cursor: pointer; white-space: nowrap;
+    }
+    .cta:disabled { opacity: 0.55; cursor: not-allowed; }
+    .bar { height: 7px; background: var(--card2); border-radius: 99px; overflow: hidden; margin: 12px 0 8px; }
+    .fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), #fbbf24); transition: width 0.35s ease; }
+    .status-line { font-size: 12px; color: #dce5fa; display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .stages { display: grid; grid-template-columns: 1fr; gap: 5px; }
+    .stage {
+      display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--muted);
+      padding: 6px 9px; border-radius: 10px; background: var(--card2); border: 1px solid transparent;
+    }
+    .stage .ic { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 900; background: #1c253d; color: #64748b; flex-shrink: 0; }
+    .stage.done { color: #d8f8ea; border-color: rgba(52,211,153,0.2); }
+    .stage.done .ic { background: rgba(52,211,153,0.2); color: var(--ok); }
+    .stage.active { color: #fff; border-color: rgba(255,91,54,0.55); background: rgba(255,91,54,0.1); }
+    .stage.active .ic { background: var(--accent); color: #fff; }
+    .stage.error { color: #fecaca; border-color: #ef4444; }
+    .stage.error .ic { background: #ef4444; color: #fff; }
+    .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .mbox { background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 9px; font-size: 11px; }
+    .mbox strong { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; margin-bottom: 3px; }
+    .script-box { margin-top: 8px; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 12px; line-height: 1.48; color: #d8e2fa; }
+    .prop-img { width: 100%; border-radius: 10px; border: 1px solid var(--line); margin-top: 8px; background: #dce3ec; display: block; }
+    video { width: 100%; border-radius: 12px; background: #000; display: block; aspect-ratio: 9 / 16; }
+    .dl {
+      display: block; text-align: center; text-decoration: none; margin-top: 10px;
+      background: #1f2b47; border: 1px solid #354770; color: #fff;
+      padding: 11px; border-radius: 11px; font-size: 13px; font-weight: 700;
+    }
+    .dl:hover { background: #29385b; }
+    details summary {
+      cursor: pointer; font-size: 12px; font-weight: 700; color: #c7d4f2; list-style: none;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    details summary::-webkit-details-marker { display: none; }
+    details .inner { margin-top: 10px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .ref-item { background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 9px; margin-top: 7px; }
+    .ref-item b { color: #fff; font-size: 12px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand"><span class="dot"></span> Shorts Studio</div>
+      <span id="topMode" style="font-size:11px;color:var(--ok);font-family:ui-monospace,monospace;">10-Stage Audio-First</span>
+    </header>
+
+    <div id="engineStrip" class="engine-strip">
+      <span class="pill" data-k="comicPrintShort"><span class="pdot"></span>Comic Print v2</span>
+      <span class="pill" data-k="scultaWasm"><span class="pdot"></span>sculta 3D</span>
+      <span class="pill" data-k="reaVideo"><span class="pdot"></span>rea-video</span>
+      <span class="pill" data-k="mikeAlgerFbx"><span class="pdot"></span>MikeAlger.fbx</span>
+      <span class="pill" data-k="colabA100"><span class="pdot"></span>Colab A100</span>
+    </div>
+
+    <div class="card">
+      <div class="label"><span>1. Pick style &amp; enter topic</span><span>Press Enter</span></div>
+      <div class="styles" id="styleBtns">
+        <button class="sbtn active" data-style="auto">Auto</button>
+        <button class="sbtn" data-style="zack-d-films">Zack D.</button>
+        <button class="sbtn" data-style="ricks-clips">Ricks Clips</button>
+        <button class="sbtn" data-style="zelva-studios">Zelva</button>
+      </div>
+      <div class="row">
+        <input id="topic" type="text" placeholder="e.g. Could ancient armor stop a bullet?" value="Could ancient armor stop a bullet?" />
+        <button id="goBtn" class="cta">Create Short</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="label"><span>Live Pipeline Sequence</span><span id="pctText">Ready</span></div>
+      <div class="bar"><div id="fill" class="fill"></div></div>
+      <div class="status-line"><span id="statusText">Type any topic and hit Enter to run all 10 stages.</span></div>
+      <div id="stageList" class="stages"></div>
+
+      <div id="planBox" class="hidden">
+        <div class="meta-grid">
+          <div class="mbox"><strong>Reference Style</strong><span id="pRef">—</span></div>
+          <div class="mbox"><strong>3D World / Hero</strong><span id="pWorld">—</span></div>
+          <div class="mbox"><strong>Narrator Voice</strong><span id="pVoice">—</span></div>
+          <div class="mbox"><strong>sculta 3D Prop</strong><span id="pProp">—</span></div>
+        </div>
+        <div id="pScript" class="script-box"></div>
+        <img id="propImg" class="prop-img hidden" alt="sculta generated 3D prop preview" />
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="label"><span id="videoTitle">Latest Rendered 3D Short</span><span>1080×1920 · 30 fps</span></div>
+      <video id="player" controls playsinline preload="metadata" src="/renders/latest.mp4"></video>
+      <a id="dlLink" class="dl" href="/renders/latest.mp4" download="shorts_studio_3d.mp4">Download Final MP4</a>
+    </div>
+
+    <details class="card">
+      <summary><span>Google Colab A100 GPU Worker</span><span id="colabBadge" style="color:var(--muted);font-size:11px;">Local CPU fallback</span></summary>
+      <div class="inner">
+        <div class="row" style="margin-bottom:8px;">
+          <input id="colabUrl" type="text" placeholder="https://*.trycloudflare.com from Colab" />
+          <button id="saveColabBtn" class="cta" style="background:#243456;">Connect</button>
+        </div>
+        Run <code>colab/Shorts_Studio_A100_Renderer.ipynb</code> on an <strong>A100 GPU</strong> runtime for faster rendering, <code>Kokoro-82M</code> GPU narration, and automatic Google Drive backup.
+      </div>
+    </details>
+
+    <details class="card">
+      <summary><span>Reference Style Library (rea-video)</span><span style="color:var(--muted);font-size:11px;">3 creators</span></summary>
+      <div id="refList" class="inner">Loading…</div>
+    </details>
+  </div>
+
+  <script>
+    const DEFAULT_STAGES = [
+      { id: 'topic', label: '1. Topic received', status: 'pending' },
+      { id: 'reference', label: '2. Style & reference match (rea-video)', status: 'pending' },
+      { id: 'script', label: '3. High-retention looping script', status: 'pending' },
+      { id: 'voiceover', label: '4. Narrator voiceover (audio-first)', status: 'pending' },
+      { id: 'timing', label: '5. Word timestamps & cut lock', status: 'pending' },
+      { id: 'models', label: '6. 3D world, hero & sculta prop (.glb)', status: 'pending' },
+      { id: 'qa', label: '7. Stills & geometry QA gate', status: 'pending' },
+      { id: 'render', label: '8. 3D CGI render (A100 / local)', status: 'pending' },
+      { id: 'mix', label: '9. Captions, SFX & -14 LUFS mix', status: 'pending' },
+      { id: 'done', label: '10. Final Short ready', status: 'pending' }
+    ];
+
+    let selectedStyle = 'auto';
+    let pollTimer = null;
+    const topicEl = document.getElementById('topic');
+    const goBtn = document.getElementById('goBtn');
+    const fill = document.getElementById('fill');
+    const pctText = document.getElementById('pctText');
+    const statusText = document.getElementById('statusText');
+    const stageList = document.getElementById('stageList');
+    const planBox = document.getElementById('planBox');
+    const propImg = document.getElementById('propImg');
+    const player = document.getElementById('player');
+    const dlLink = document.getElementById('dlLink');
+    const videoTitle = document.getElementById('videoTitle');
+
+    function renderStages(stages) {
+      stageList.innerHTML = stages.map((s, idx) => {
+        const icon = s.status === 'done' ? '✓' : s.status === 'active' ? '•' : s.status === 'error' ? '!' : (idx + 1);
+        const label = s.label.replace(/^\d+\.\s*/, '');
+        return `<div class="stage ${s.status}"><span class="ic">${icon}</span><span>${idx + 1}. ${label}</span></div>`;
+      }).join('');
+    }
+    renderStages(DEFAULT_STAGES);
+
+    document.querySelectorAll('.sbtn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.sbtn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedStyle = btn.dataset.style;
+      });
+    });
+
+    function showPlan(plan) {
+      if (!plan) return;
+      planBox.classList.remove('hidden');
+      document.getElementById('pRef').textContent = plan.reference ? `${plan.reference.creator} (~${plan.reference.cutCadenceSec}s cuts)` : 'Zack D. Films';
+      document.getElementById('pWorld').textContent = plan.comicShort ? `${plan.comicShort.world} · ${plan.comicShort.hero}` : 'ballistic-3d';
+      document.getElementById('pVoice').textContent = plan.voice || 'en-US-ChristopherNeural';
+      document.getElementById('pProp').textContent = plan.scultaProp ? plan.scultaProp.name : 'Library 3D';
+      document.getElementById('pScript').textContent = plan.scriptText || '';
+      if (plan.scultaProp?.previewUrl) {
+        propImg.src = plan.scultaProp.previewUrl;
+        propImg.classList.remove('hidden');
+      }
+    }
+
+    async function startRender() {
+      const topic = topicEl.value.trim();
+      if (!topic) return;
+      goBtn.disabled = true;
+      if (pollTimer) clearInterval(pollTimer);
+      fill.style.width = '5%';
+      pctText.textContent = '5%';
+      statusText.textContent = 'Launching 10-stage audio-first pipeline…';
+      renderStages(DEFAULT_STAGES.map((s, i) => ({ ...s, status: i === 0 ? 'done' : i === 1 ? 'active' : 'pending' })));
+      try {
+        const res = await fetch('/api/auto-render', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ topic, style: selectedStyle })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to start job');
+        document.getElementById('topMode').textContent = data.mode === 'colab-a100' ? `Colab ${data.gpu || 'A100'}` : 'Local CPU · 10-Stage';
+        pollTimer = setInterval(async () => {
+          try {
+            const st = await fetch(data.statusUrl).then(r => r.json());
+            fill.style.width = `${st.pct || 10}%`;
+            pctText.textContent = `${st.pct || 10}%`;
+            statusText.textContent = st.message || st.step;
+            if (st.stages) renderStages(st.stages);
+            if (st.plan) showPlan(st.plan);
+            if (st.step === 'done' && st.videoUrl) {
+              clearInterval(pollTimer);
+              goBtn.disabled = false;
+              videoTitle.textContent = st.plan?.title || topic;
+              player.src = `${st.videoUrl}?t=${Date.now()}`;
+              dlLink.href = st.videoUrl;
+              dlLink.textContent = `Download MP4 (${st.sizeMb} MB · ${st.duration}s)`;
+              player.play().catch(() => {});
+            } else if (st.step === 'error') {
+              clearInterval(pollTimer);
+              goBtn.disabled = false;
+            }
+          } catch {}
+        }, 1200);
+      } catch (err) {
+        statusText.textContent = 'Error: ' + err.message;
+        goBtn.disabled = false;
+      }
+    }
+
+    async function loadSystem() {
+      try {
+        const s = await fetch('/api/system/status').then(r => r.json());
+        document.querySelectorAll('#engineStrip .pill').forEach(p => {
+          if (s.engines?.[p.dataset.k]) p.classList.add('on');
+        });
+        const cb = document.getElementById('colabBadge');
+        if (s.colab?.url) document.getElementById('colabUrl').value = s.colab.url;
+        if (s.colab?.online) { cb.textContent = `Online · ${s.colab.gpu || 'A100'}`; cb.style.color = '#34d399'; }
+        else if (s.colab?.configured) { cb.textContent = 'Offline · fallback'; cb.style.color = '#fbbf24'; }
+        else { cb.textContent = 'Local CPU fallback'; cb.style.color = '#8f9fbe'; }
+      } catch {}
+      try {
+        const r = await fetch('/api/references').then(x => x.json());
+        document.getElementById('refList').innerHTML = (r.profiles || []).map(p =>
+          `<div class="ref-item"><b>${p.creator}</b> · ${p.cutCadenceSec}s cuts · ${p.wordsPerMin} wpm<br><span>${p.storyFormula}</span></div>`
+        ).join('') + `<div style="margin-top:8px;">Drop local <code>.mp4</code> clips into <code>data/ref-clips/</code> to analyze with <code>rea-video</code>.</div>`;
+      } catch {}
+    }
+
+    document.getElementById('saveColabBtn').addEventListener('click', async () => {
+      await fetch('/api/colab/config', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: document.getElementById('colabUrl').value.trim() })
+      }).catch(() => {});
+      loadSystem();
+    });
+    goBtn.addEventListener('click', startRender);
+    topicEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); startRender(); } });
+    loadSystem();
+  </script>
+</body>
+</html>

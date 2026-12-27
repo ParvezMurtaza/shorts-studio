@@ -1,0 +1,64 @@
+{
+  "folderUrl": "https://drive.google.com/drive/folders/1uGo6Hk94DdPAt0C8Q9Hkk5tK5ugF0Mc7",
+  "folderId": "1uGo6Hk94DdPAt0C8Q9Hkk5tK5ugF0Mc7",
+  "folderName": "Youtube automation 3d models",
+  "syncedAt": "2026-12-25T07:08:00Z",
+  "models": [
+    {
+      "name": "Angry Mob posed.fbx",
+      "type": "fbx",
+      "category": "crowd/drama",
+      "driveId": "1rcIBBby0-yt8ZrO0P8veZWdgn9SYbH-f"
+    },
+    {
+      "name": "MikeAlger.fbx",
+      "type": "fbx",
+      "category": "human/presenter",
+      "driveId": "1uP3Ats_xMHNaiV0Iz-I5f9ennxu0DAy9"
+    }
+  ],
+  "textureSets": [
+    {
+      "name": "CC3_Base_Plus.008\u2013015 PBR",
+      "maps": [
+        "Diffuse",
+        "Metalness",
+        "Normal",
+        "Roughness"
+      ]
+    },
+    {
+      "name": "Black_man_grey_vest.001 PBR",
+      "maps": [
+        "Diffuse",
+        "Metalness",
+        "Normal",
+        "Roughness"
+      ]
+    },
+    {
+      "name": "MikeAlger_Texture.jpeg",
+      "maps": [
+        "Albedo"
+      ]
+    },
+    {
+      "name": "Protest_sign_STOP / we_want_more PBR",
+      "maps": [
+        "Diffuse",
+        "Metalness",
+        "Roughness"
+      ]
+    },
+    {
+      "name": "base.003 PBR",
+      "maps": [
+        "Diffuse",
+        "Metalness",
+        "Normal",
+        "Roughness"
+      ]
+    }
+  ],
+  "discoveredCount": 46
+}

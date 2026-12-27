@@ -1,0 +1,6 @@
+# One topic per line. Lines starting with # are skipped.
+# Run: python3 scripts/autopilot.py --dry-run
+# Or:  python3 scripts/autopilot.py --limit 3
+Could ancient armor stop a bullet?
+Why perfect railroads do not work
+The Soviet officer who stopped a nuclear war

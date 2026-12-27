@@ -1,0 +1,56 @@
+[
+  {
+    "id": "armor-3d",
+    "title": "Could Ancient Armor Stop a Bullet?",
+    "styleId": "zach-d-films",
+    "lightingMood": "day",
+    "durationSec": 19.5,
+    "hook": "If you shot a bullet at ancient armor...",
+    "script": "If you shot a bullet at ancient armor, some people think it could stop it. But plate armor spreads blunt force across the chest. Arrows concentrate energy into a single point. So a modern bullet punches straight through.",
+    "retention": {
+      "score": 100,
+      "grade": "A+",
+      "wordCount": 39,
+      "wordsPerSec": 2,
+      "hasHook": true,
+      "hasTwist": true,
+      "hasPayoff": true
+    }
+  },
+  {
+    "id": "ps2-chase",
+    "title": "Why PS2 Police Chases Felt Faster",
+    "styleId": "ps2",
+    "lightingMood": "night",
+    "durationSec": 18,
+    "hook": "Watch this drift.",
+    "script": "Watch this drift on a wet PS2 highway. Everyone thinks the cars were faster. But the devs secretly pulled the camera closer and warped the FOV. So every turn felt like 200 mph.",
+    "retention": {
+      "score": 92,
+      "grade": "A+",
+      "wordCount": 34,
+      "wordsPerSec": 1.89,
+      "hasHook": true,
+      "hasTwist": true,
+      "hasPayoff": true
+    }
+  },
+  {
+    "id": "vox-route",
+    "title": "The Hidden Strait Behind Global Shipping",
+    "styleId": "vox",
+    "lightingMood": "dusk",
+    "durationSec": 22,
+    "hook": "Why does 40% of trade squeeze through one narrow line?",
+    "script": "Why does 40% of global trade squeeze through one narrow line on this map? Ships could go around. But the detour adds twelve extra days and millions in fuel. So the entire world depends on one choke point.",
+    "retention": {
+      "score": 96,
+      "grade": "A+",
+      "wordCount": 39,
+      "wordsPerSec": 1.77,
+      "hasHook": true,
+      "hasTwist": true,
+      "hasPayoff": true
+    }
+  }
+]

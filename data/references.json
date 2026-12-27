@@ -1,0 +1,58 @@
+{
+  "engine": "rea-video",
+  "repoPath": "/home/antigravity/rea-video",
+  "note": "Structured style/pacing reference profiles for auto-selection. Drop local .mp4 clips into /home/antigravity/shorts-studio/data/ref-clips/ to run offline rea-video decomposition (rea-video decompose <clip.mp4> -o out/ref --lang en).",
+  "profiles": [
+    {
+      "id": "zack-d-films",
+      "creator": "Zack D. Films",
+      "bestFor": ["physics", "armor", "bullet", "body", "organ", "injury", "engineering", "mechanism", "what if"],
+      "preferredEngine": "ballistic-3d",
+      "comicWorld": "body",
+      "cutCadenceSec": 1.3,
+      "wordsPerMin": 165,
+      "captionStyle": { "position": "lower-third", "wordsPerChunk": "1-3", "color": "#FFFFFF", "stroke": "#000000", "case": "UPPER" },
+      "cameraGrammar": ["macro detail shot", "vary angle every cut", "smooth eased push-in", "red/green force annotations"],
+      "storyFormula": "If-you hook → common myth → 'But' twist → mechanism close-up → looping payoff",
+      "topExamples": [
+        "Ohio's 1986 Balloon Disaster",
+        "The Pepsi Contest That Killed 5 People",
+        "The 10-Second Time Machine"
+      ]
+    },
+    {
+      "id": "ricks-clips",
+      "creator": "Ricks Clips",
+      "bestFor": ["railroad", "train", "ship", "sea", "storm", "roller coaster", "science", "invention", "why", "honey", "kitchen", "factory", "street"],
+      "preferredEngine": "comic-print",
+      "comicWorld": "factory",
+      "cutCadenceSec": 2.5,
+      "wordsPerMin": 205,
+      "captionStyle": { "position": "lower-third", "wordsPerChunk": "1-2", "color": "#FFFFFF", "box": "comic-navy-ink", "case": "UPPER" },
+      "cameraGrammar": ["never-parking continuous camera path", "2D comic hero in lit PBR 3D world", "see-through cutaway", "constant foreground depth"],
+      "storyFormula": "Looks wrong → people laugh → turns out right → one line of science → loops back to line 1",
+      "topExamples": [
+        "Why Perfect Railroads Don't Work (65s, 34.1M views)",
+        "Why Sailors Carried Storm Oil",
+        "This Shape Saved Roller Coasters",
+        "How One Cart Stopped an Entire Army"
+      ]
+    },
+    {
+      "id": "zelva-studios",
+      "creator": "Zelva Studios",
+      "bestFor": ["history", "war", "soviet", "missile", "disaster", "mystery", "true story", "crime", "space", "apollo", "moon", "army", "empire"],
+      "preferredEngine": "comic-print",
+      "comicWorld": "space",
+      "cutCadenceSec": 1.8,
+      "wordsPerMin": 175,
+      "captionStyle": { "position": "three-quarters-down", "wordsPerChunk": "2-3", "color": "#FFE047", "stroke": "#000000", "dateCard": true },
+      "cameraGrammar": ["fast cuts at hook", "longest hold on final reveal", "small date card on time jumps", "cinematic dramatic lighting"],
+      "storyFormula": "High-stakes hook → tense protocol/rule → fatal twist → quiet decisive choice → payoff hold",
+      "topExamples": [
+        "Cold War false-alarm missile officer story style",
+        "High-stakes historical turning points with date cards"
+      ]
+    }
+  ]
+}
