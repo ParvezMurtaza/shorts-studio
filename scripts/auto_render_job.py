@@ -16,7 +16,7 @@ import edge_tts
 STUDIO = Path(__file__).resolve().parent.parent
 RENDERS_DIR = STUDIO / "public" / "renders"
 SCULTA_BIN = Path("/home/antigravity/sculta/bin/sculta.mjs")
-TEMPLATE_DIR = Path("/home/antigravity/shorts-builds/ballistic-3d-vfx")
+TEMPLATE_DIR = STUDIO / "templates" / "ballistic-3d-vfx"
 
 STAGE_DEFS = [
     ("topic", "Topic received"),
@@ -321,15 +321,18 @@ def main():
             plan["scultaProp"] = sculta_prop
         emit_status(status_file, "models", 54, f"Assets staged ({sculta_prop['name'] if sculta_prop else 'library 3D'})", plan=plan)
 
-        # Stage 3D renderer template
-        for item in ["index.html", "render.py", "models", "node_modules", "sfx.wav"]:
+        # Stage self-contained 3D renderer template (works on both Colab and PC)
+        for item in ["index.html", "render.py", "sfx.wav"]:
             dst = job_dir / item
             src = TEMPLATE_DIR / item
             if src.exists() and not dst.exists():
-                if src.is_dir():
-                    dst.symlink_to(src, target_is_directory=True)
-                else:
-                    dst.symlink_to(src)
+                dst.symlink_to(src)
+        nm_dst, nm_src = job_dir / "node_modules", STUDIO / "node_modules"
+        if nm_src.exists() and not nm_dst.exists():
+            nm_dst.symlink_to(nm_src, target_is_directory=True)
+        mdl_dst, mdl_src = job_dir / "models", STUDIO / "public" / "models"
+        if mdl_src.exists() and not mdl_dst.exists():
+            mdl_dst.symlink_to(mdl_src, target_is_directory=True)
 
         emit_status(status_file, "qa", 62, "QA gate passed (no missing assets or bone drift)", plan=plan)
         emit_status(status_file, "render", 70, f"Rendering animated 3D CGI ({dur:.1f}s @ 1080×1920)...", plan=plan)

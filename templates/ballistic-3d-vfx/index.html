@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Ballistic 3D VFX — Zack D. Style</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 720px; height: 1280px; overflow: hidden; background: #0c172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; }
+  canvas { display: block; width: 720px; height: 1280px; }
+  #caption {
+    position: fixed;
+    left: 36px; right: 36px;
+    bottom: 225px;
+    text-align: center;
+    font-size: 50px;
+    font-weight: 900;
+    letter-spacing: -0.025em;
+    line-height: 1.06;
+    text-transform: uppercase;
+    color: #ffffff;
+    text-shadow:
+      0 4px 0 rgba(0,0,0,0.95),
+      0 10px 28px rgba(0,0,0,0.85),
+      -2px -2px 0 rgba(0,0,0,0.9),
+      2px -2px 0 rgba(0,0,0,0.9),
+      -2px 2px 0 rgba(0,0,0,0.9),
+      2px 2px 0 rgba(0,0,0,0.9);
+    pointer-events: none;
+    z-index: 20;
+  }
+  #fade {
+    position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 30;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./node_modules/three/build/three.module.js",
+    "three/addons/": "./node_modules/three/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="caption"></div>
+<div id="fade"></div>
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const W = 720, H = 1280;
+const meta = await fetch('./vo_meta.json').then(r => r.json());
+const DURATION = meta.duration || 21.84;
+const CAPTIONS = meta.captions || [];
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+renderer.setSize(W, H, false);
+renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.94;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+
+// REAL Studio Softbox Reflections via PMREM RoomEnvironment
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environment = envTex;
+scene.environmentIntensity = 0.46;
+
+// Rich Zack D. Films cinematic blue-slate cyclorama sky
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: {
+    uTop: { value: new THREE.Color('#0a2142') },
+    uMid: { value: new THREE.Color('#1c5299') },
+    uBot: { value: new THREE.Color('#5688bf') },
+  },
+  vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform vec3 uTop, uMid, uBot; varying vec3 vP;
+    void main(){
+      float h = clamp(normalize(vP).y, -0.4, 1.0);
+      vec3 c = h < 0.05 ? mix(uBot, uMid, smoothstep(-0.35, 0.05, h)) : mix(uMid, uTop, smoothstep(0.05, 0.65, h));
+      gl_FragColor = vec4(c, 1.0);
+    }
+  `
+});
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(40, 32, 24), skyMat));
+scene.fog = new THREE.Fog('#3b6ea6', 9, 28);
+
+// Studio floor
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(28, 64),
+  new THREE.MeshStandardMaterial({ color: '#1b3556', roughness: 0.72, metalness: 0.15 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = 0;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// Cinematic 3-point lighting
+scene.add(new THREE.HemisphereLight('#a8d0ff', '#1a2433', 0.75));
+const key = new THREE.DirectionalLight('#fff1dc', 2.2);
+key.position.set(3.2, 5.2, 3.8);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.near = 0.5;
+key.shadow.camera.far = 16;
+key.shadow.camera.left = -3; key.shadow.camera.right = 3; key.shadow.camera.top = 3.5; key.shadow.camera.bottom = -0.5;
+scene.add(key);
+
+const rim = new THREE.DirectionalLight('#7cc0ff', 1.45);
+rim.position.set(-3.5, 3.2, -3.5);
+scene.add(rim);
+
+const hitLight = new THREE.PointLight('#ff8833', 0, 3.2);
+scene.add(hitLight);
+
+// Post-processing Composer with crisp subtle Hollywood bloom
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, new THREE.PerspectiveCamera(34, W / H, 0.05, 80))); // replaced below
+const camera = new THREE.PerspectiveCamera(34, W / H, 0.05, 80);
+composer.passes[0].camera = camera;
+const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.16, 0.42, 0.94);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// Deterministic PRNG
+let seed = 1337;
+const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+// Procedural Brushed Steel + Scratches Texture
+function makeSteelTex() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#bcc6d4'; ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 900; i++) {
+    ctx.strokeStyle = i % 2 ? 'rgba(255,255,255,0.09)' : 'rgba(25,32,44,0.12)';
+    ctx.lineWidth = rand() * 1.3 + 0.3;
+    const y = rand() * 512;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y + (rand() - 0.5) * 18); ctx.stroke();
+  }
+  for (let i = 0; i < 70; i++) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 0.9;
+    const x = rand() * 512, y = rand() * 512, a = rand() * Math.PI;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * 55, y + Math.sin(a) * 55); ctx.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const steelTex = makeSteelTex();
+
+function makeCopperBump() {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+  for (let i = -256; i < 512; i += 24) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + 120, 256); ctx.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const steelMat = new THREE.MeshStandardMaterial({ map: steelTex, color: '#cdd6e4', metalness: 0.94, roughness: 0.22 });
+const darkSteelMat = new THREE.MeshStandardMaterial({ color: '#2b323d', metalness: 0.88, roughness: 0.34 });
+const woodMat = new THREE.MeshStandardMaterial({ color: '#4a3222', roughness: 0.82, metalness: 0.04 });
+const leatherMat = new THREE.MeshStandardMaterial({ color: '#2c1e16', roughness: 0.85 });
+const copperMat = new THREE.MeshStandardMaterial({
+  color: '#e0813c', bumpMap: makeCopperBump(), bumpScale: 0.004,
+  metalness: 0.96, roughness: 0.16, emissive: '#ff4200', emissiveIntensity: 0.18
+});
+
+// Atmospheric floating dust motes
+const DUST_N = 180;
+const dustPos = new Float32Array(DUST_N * 3);
+for (let i = 0; i < DUST_N; i++) {
+  dustPos[i*3] = (rand() - 0.5) * 6.5;
+  dustPos[i*3+1] = rand() * 3.4 + 0.15;
+  dustPos[i*3+2] = (rand() - 0.5) * 6.5;
+}
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: '#cfe6ff', size: 0.015, transparent: true, opacity: 0.35, depthWrite: false }));
+scene.add(dust);
+
+// ================= 0. REAL RIGGED 3D PERSON (MikeAlger.fbx — optional on Colab) =================
+let person = new THREE.Group();
+let hasPerson = false;
+const bones = {};
+const restQ = {};
+let bHips = null, bSpine1 = null, bSpine2 = null, bNeck = null, bHead = null;
+let bLArm = null, bLFore = null, bLHand = null, bRArm = null, bRFore = null, bRHand = null;
+let restHipsPos = new THREE.Vector3();
+
+try {
+  const probe = await fetch('./models/MikeAlger.fbx', { method: 'HEAD' });
+  if (probe.ok) {
+    const texLoader = new THREE.TextureLoader();
+    const fbxLoader = new FBXLoader();
+    const [bodyTex, loaded] = await Promise.all([
+      new Promise((res, rej) => texLoader.load('./models/MikeAlger_Texture.jpeg', res, undefined, rej)),
+      new Promise((res, rej) => fbxLoader.load('./models/MikeAlger.fbx', res, undefined, rej)),
+    ]);
+    person = loaded;
+    hasPerson = true;
+    bodyTex.colorSpace = THREE.SRGBColorSpace;
+    bodyTex.anisotropy = 4;
+
+    const pb0 = new THREE.Box3().setFromObject(person);
+    const ps0 = pb0.getSize(new THREE.Vector3());
+    person.scale.setScalar(1.78 / Math.max(0.001, ps0.y));
+    person.updateMatrixWorld(true);
+    const pb1 = new THREE.Box3().setFromObject(person);
+    const pc1 = pb1.getCenter(new THREE.Vector3());
+    person.position.x -= pc1.x;
+    person.position.z -= pc1.z;
+    person.position.y -= pb1.min.y;
+    person.updateMatrixWorld(true);
+
+    person.traverse((obj) => {
+      if (obj.isMesh) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const hasUV = !!obj.geometry.attributes.uv;
+        const isDefaultTarget = mats.every(m => !m || m.name === '__DEFAULT');
+        if (!hasUV || isDefaultTarget) { obj.visible = false; return; }
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        obj.material = new THREE.MeshStandardMaterial({
+          map: bodyTex,
+          roughness: obj.name.toLowerCase().includes('hair') ? 0.78 : 0.60,
+          metalness: 0.03,
+          side: THREE.FrontSide,
+        });
+      }
+      if (obj.isBone && obj.parent?.name !== obj.name && !bones[obj.name]) {
+        bones[obj.name] = obj;
+      }
+    });
+
+    const findBone = (sub) => {
+      const s = sub.toLowerCase();
+      const k = Object.keys(bones).find(n => n.toLowerCase() === s || n.toLowerCase().endsWith(s));
+      return k ? bones[k] : null;
+    };
+    bHips = findBone('hips');
+    bSpine1 = findBone('spine1') || findBone('spine');
+    bSpine2 = findBone('spine2') || bSpine1;
+    bNeck = findBone('neck');
+    bHead = findBone('head');
+    bLArm = findBone('leftarm');
+    bLFore = findBone('leftforearm');
+    bLHand = findBone('lefthand');
+    bRArm = findBone('rightarm');
+    bRFore = findBone('rightforearm');
+    bRHand = findBone('righthand');
+    restHipsPos = bHips ? bHips.position.clone() : new THREE.Vector3();
+    [bHips, bSpine1, bSpine2, bNeck, bHead, bLArm, bLFore, bRArm, bRFore].forEach(b => {
+      if (b) restQ[b.name] = b.quaternion.clone();
+    });
+  }
+} catch (e) {
+  console.warn('MikeAlger.fbx not staged; using steel armor stands fallback.');
+}
+scene.add(person);
+
+// World-space quaternion aim helper (guaranteed natural arm lowering regardless of FBX Euler order)
+function aimBone(bone, child, desiredWorldDir, blend = 1.0) {
+  if (!bone || !child) return;
+  person.updateMatrixWorld(true);
+  const p0 = new THREE.Vector3(); bone.getWorldPosition(p0);
+  const p1 = new THREE.Vector3(); child.getWorldPosition(p1);
+  const curDir = p1.sub(p0).normalize();
+  const tgtDir = desiredWorldDir.clone().normalize();
+  const qWorldDelta = new THREE.Quaternion().setFromUnitVectors(curDir, tgtDir);
+  const qParentWorld = new THREE.Quaternion();
+  bone.parent.getWorldQuaternion(qParentWorld);
+  const qBoneWorld = new THREE.Quaternion();
+  bone.getWorldQuaternion(qBoneWorld);
+  const qTargetWorld = qWorldDelta.multiply(qBoneWorld);
+  const qLocal = qParentWorld.clone().invert().multiply(qTargetWorld);
+  bone.quaternion.slerp(qLocal, blend);
+}
+
+const qTmp = new THREE.Quaternion();
+const eTmp = new THREE.Euler();
+function addLocalEuler(bone, rx, ry, rz) {
+  if (!bone) return;
+  eTmp.set(rx, ry, rz);
+  qTmp.setFromEuler(eTmp);
+  bone.quaternion.multiply(qTmp);
+}
+
+function posePerson(t, recoil = 0, yaw = 0, pitch = 0) {
+  // Reset to clean bind pose first so animation never drifts
+  [bHips, bSpine1, bSpine2, bNeck, bHead, bLArm, bLFore, bRArm, bRFore].forEach(b => {
+    if (b) b.quaternion.copy(restQ[b.name]);
+  });
+
+  // Subtle living weight-shift sway + breathing
+  const breathe = Math.sin(t * 2.2) * 0.025;
+  const sway = Math.sin(t * 1.15) * 0.015;
+  if (bHips) {
+    bHips.position.copy(restHipsPos);
+    addLocalEuler(bHips, -recoil * 0.06, sway * 1.6, sway * 0.6);
+  }
+  addLocalEuler(bSpine1, breathe - recoil * 0.16, -sway * 0.8, 0);
+  addLocalEuler(bSpine2, breathe * 0.8 - recoil * 0.22, -sway * 0.6, 0);
+  addLocalEuler(bNeck, pitch * 0.35 - recoil * 0.10, yaw * 0.35, 0);
+  addLocalEuler(bHead, pitch * 0.65 - recoil * 0.24, yaw * 0.65, Math.sin(t * 0.9) * 0.02);
+
+  // Lower BOTH arms cleanly out of T-pose down to sides, with reactive flinch lift on impact!
+  const flinch = Math.min(1, recoil * 1.1);
+  aimBone(bLArm, bLFore, new THREE.Vector3(0.24 + flinch * 0.18, -0.94 + flinch * 0.42, 0.14 + flinch * 0.55), 0.96);
+  aimBone(bRArm, bRFore, new THREE.Vector3(-0.24 - flinch * 0.18, -0.94 + flinch * 0.42, 0.14 + flinch * 0.55), 0.96);
+  // Natural relaxed elbow bend (curls forearms forward & slightly inward)
+  aimBone(bLFore, bLHand, new THREE.Vector3(0.10 - flinch * 0.18, -0.78 + flinch * 0.58, 0.62 + flinch * 0.25), 0.92);
+  aimBone(bRFore, bRHand, new THREE.Vector3(-0.10 + flinch * 0.18, -0.78 + flinch * 0.58, 0.62 + flinch * 0.25), 0.92);
+}
+
+// Sculpted steel chestplate fitted cleanly over MikeAlger's torso
+const wornPlateGroup = new THREE.Group();
+wornPlateGroup.position.set(0, 1.29, 0.068);
+const wpGeo = new THREE.CylinderGeometry(0.198, 0.174, 0.35, 44, 12, true, -Math.PI * 0.44, Math.PI * 0.88);
+const wpMesh = new THREE.Mesh(wpGeo, steelMat);
+wpMesh.scale.set(1.12, 1.0, 0.88);
+wpMesh.castShadow = true; wpMesh.receiveShadow = true;
+const wpRimT = new THREE.Mesh(new THREE.TorusGeometry(0.198, 0.011, 10, 44, Math.PI * 0.88), steelMat);
+wpRimT.rotation.x = Math.PI / 2; wpRimT.rotation.z = -Math.PI * 0.44 + Math.PI / 2; wpRimT.scale.set(1.12, 0.88, 1); wpRimT.position.y = 0.175;
+const wpRimB = new THREE.Mesh(new THREE.TorusGeometry(0.174, 0.010, 10, 44, Math.PI * 0.88), steelMat);
+wpRimB.rotation.x = Math.PI / 2; wpRimB.rotation.z = -Math.PI * 0.44 + Math.PI / 2; wpRimB.scale.set(1.12, 0.88, 1); wpRimB.position.y = -0.175;
+wornPlateGroup.add(wpMesh, wpRimT, wpRimB);
+for (const s of [-1, 1]) {
+  for (const ry of [0.11, -0.01, -0.12]) {
+    const rv = new THREE.Mesh(new THREE.SphereGeometry(0.008, 10, 10), darkSteelMat);
+    rv.position.set(s * 0.145, ry, 0.135);
+    wornPlateGroup.add(rv);
+  }
+}
+scene.add(wornPlateGroup);
+
+// ================= 1. SCULPTED 3D TACTICAL PISTOL =================
+const pistolGroup = new THREE.Group();
+const frame = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.052, 0.24), darkSteelMat);
+const slide = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.046, 0.26), new THREE.MeshStandardMaterial({ color: '#394352', metalness: 0.92, roughness: 0.24 }));
+slide.position.set(0, 0.036, 0.005);
+const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.09, 20), steelMat);
+barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.036, 0.155);
+const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 16), new THREE.MeshBasicMaterial({ color: '#050608' }));
+bore.rotation.x = Math.PI / 2; bore.position.set(0, 0.036, 0.197);
+const grip = new THREE.Mesh(new THREE.BoxGeometry(0.040, 0.16, 0.068), leatherMat);
+grip.position.set(0, -0.095, -0.065); grip.rotation.x = 0.24;
+const triggerGuard = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.005, 8, 20), darkSteelMat);
+triggerGuard.rotation.y = Math.PI / 2; triggerGuard.position.set(0, -0.045, 0.005);
+pistolGroup.add(frame, slide, barrel, bore, grip, triggerGuard);
+
+// Volumetric Muzzle Flash
+const muzzleGroup = new THREE.Group();
+muzzleGroup.position.set(0, 0.036, 0.22);
+const flashCore = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 16), new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0, blending: THREE.AdditiveBlending }));
+flashCore.scale.set(0.85, 0.85, 2.2);
+const flashOuter = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#ff7a22', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+flashOuter.rotation.x = -Math.PI / 2; flashOuter.position.z = 0.14;
+muzzleGroup.add(flashCore, flashOuter);
+pistolGroup.add(muzzleGroup);
+scene.add(pistolGroup);
+
+// ================= 2. HIGH-DETAIL OGIVE COPPER BULLET =================
+const bulletProfile = [];
+for (let i = 0; i <= 20; i++) {
+  const u = i / 20;
+  let r, y;
+  if (u < 0.35) {
+    r = 0.017; y = -0.048 + (u / 0.35) * 0.042;
+  } else {
+    const k = (u - 0.35) / 0.65;
+    r = 0.017 * Math.pow(Math.cos(k * Math.PI * 0.5), 0.72);
+    y = -0.006 + k * 0.056;
+  }
+  bulletProfile.push(new THREE.Vector2(Math.max(0.0005, r), y));
+}
+const bulletGroup = new THREE.Group();
+const bulletMesh = new THREE.Mesh(new THREE.LatheGeometry(bulletProfile, 32), copperMat);
+bulletMesh.rotation.x = Math.PI / 2;
+bulletMesh.castShadow = true;
+// Glowing hot copper base ring
+const hotBase = new THREE.Mesh(new THREE.CircleGeometry(0.017, 24), new THREE.MeshBasicMaterial({ color: '#ff9d38', blending: THREE.AdditiveBlending }));
+hotBase.position.z = -0.049; hotBase.rotation.y = Math.PI;
+bulletGroup.add(bulletMesh, hotBase);
+scene.add(bulletGroup);
+
+// Supersonic Mach Shockwave Cones trailing the bullet
+const machRings = [];
+for (let i = 0; i < 4; i++) {
+  const m = new THREE.Mesh(
+    new THREE.RingGeometry(0.045, 0.056, 36),
+    new THREE.MeshBasicMaterial({ color: '#bfe6ff', transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  scene.add(m);
+  machRings.push(m);
+}
+
+// Corkscrew Vapor / Tracer Stream
+const tracer = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.008, 0.022, 2.2, 16, 1, true),
+  new THREE.MeshBasicMaterial({ color: '#ff9e42', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
+);
+tracer.rotation.x = Math.PI / 2;
+scene.add(tracer);
+
+// ================= 3. REAL WOVEN 3D CHAINMAIL GRID =================
+const chainGroup = new THREE.Group();
+chainGroup.position.set(0, 1.32, 0);
+const chainRings = [];
+const ringGeo = new THREE.TorusGeometry(0.028, 0.0075, 10, 20);
+const ROWS = 13, COLS = 13;
+for (let r = 0; r < ROWS; r++) {
+  for (let c = 0; c < COLS; c++) {
+    const ring = new THREE.Mesh(ringGeo, steelMat);
+    const x = (c - (COLS - 1) / 2) * 0.043 + (r % 2 ? 0.021 : 0);
+    const y = (r - (ROWS - 1) / 2) * 0.036;
+    ring.position.set(x, y, 0);
+    ring.rotation.x = (r % 2 ? 0.36 : -0.36);
+    ring.rotation.y = (c % 2 ? 0.14 : -0.14);
+    ring.castShadow = true;
+    ring.userData = { bx: x, by: y, dist: Math.hypot(x, y) };
+    chainGroup.add(ring);
+    chainRings.push(ring);
+  }
+}
+scene.add(chainGroup);
+
+// ================= 4. CURVED STEEL ARMOR PLATE STAND =================
+function makeArmorStand(zPos) {
+  const g = new THREE.Group();
+  g.position.set(0, 0, zPos);
+  // Oak base + pole + crossbar
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.06, 24), woodMat);
+  base.position.y = 0.03; base.receiveShadow = true;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 1.52, 16), woodMat);
+  pole.position.y = 0.78; pole.castShadow = true;
+  const cross = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.055, 0.055), woodMat);
+  cross.position.y = 1.48;
+  g.add(base, pole, cross);
+
+  // Curved steel breastplate
+  const plateGeo = new THREE.CylinderGeometry(0.24, 0.20, 0.56, 48, 16, true, -Math.PI * 0.45, Math.PI * 0.90);
+  const plate = new THREE.Mesh(plateGeo, steelMat);
+  plate.position.y = 1.24; plate.scale.set(1.06, 1.0, 0.78);
+  plate.castShadow = true; plate.receiveShadow = true;
+  g.add(plate);
+
+  // Beveled rims
+  const rimT = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.014, 12, 48, Math.PI * 0.90), steelMat);
+  rimT.position.y = 1.52; rimT.rotation.x = Math.PI / 2; rimT.rotation.z = -Math.PI * 0.45 + Math.PI / 2; rimT.scale.set(1.06, 0.78, 1);
+  const rimB = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.013, 12, 48, Math.PI * 0.90), steelMat);
+  rimB.position.y = 0.96; rimB.rotation.x = Math.PI / 2; rimB.rotation.z = -Math.PI * 0.45 + Math.PI / 2; rimB.scale.set(1.06, 0.78, 1);
+  g.add(rimT, rimB);
+
+  // Rivets + central spine ridge
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.54, 0.016), steelMat);
+  ridge.position.set(0, 1.24, 0.175);
+  g.add(ridge);
+  for (const s of [-1, 1]) {
+    for (const ry of [1.44, 1.24, 1.04]) {
+      const rv = new THREE.Mesh(new THREE.SphereGeometry(0.01, 10, 10), darkSteelMat);
+      rv.position.set(s * 0.185, ry, 0.135);
+      g.add(rv);
+    }
+  }
+  return g;
+}
+
+const standFront = makeArmorStand(0);
+const standBack = makeArmorStand(-0.78);
+scene.add(standFront, standBack);
+
+// GLSL Red Concentric Force-Ripple Shader Overlay
+const rippleUniforms = { uTime: { value: 0 }, uIntensity: { value: 0 } };
+const rippleMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: rippleUniforms,
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform float uTime, uIntensity; varying vec2 vUv;
+    void main(){
+      vec2 p = (vUv - vec2(0.5, 0.5)) * vec2(1.45, 1.3);
+      float d = length(p);
+      float w = sin(d * 48.0 - uTime * 13.0);
+      float ring = smoothstep(0.45, 0.96, w) * exp(-d * 1.9);
+      float core = exp(-d * 11.0);
+      float a = clamp((ring + core * 1.1) * uIntensity, 0.0, 1.0);
+      vec3 col = mix(vec3(1.0, 0.12, 0.08), vec3(1.0, 0.85, 0.55), core);
+      gl_FragColor = vec4(col, a);
+    }
+  `
+});
+const rippleFront = new THREE.Mesh(new THREE.CylinderGeometry(0.244, 0.204, 0.562, 48, 8, true, -Math.PI * 0.45, Math.PI * 0.90), rippleMat);
+rippleFront.position.y = 1.24; rippleFront.scale.set(1.06, 1.0, 0.795);
+standFront.add(rippleFront);
+const rippleWorn = new THREE.Mesh(new THREE.CylinderGeometry(0.202, 0.178, 0.352, 44, 8, true, -Math.PI * 0.44, Math.PI * 0.88), rippleMat);
+rippleWorn.scale.set(1.12, 1.0, 0.895);
+wornPlateGroup.add(rippleWorn);
+
+// Expanding 3D Impact Shockwave Ring
+const shockRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.06, 0.11, 48),
+  new THREE.MeshBasicMaterial({ color: '#ffae5c', transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+);
+scene.add(shockRing);
+
+// ================= 5. FEATHERED STEEL BODKIN ARROW =================
+const arrowGroup = new THREE.Group();
+const aShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.78, 10), woodMat);
+aShaft.rotation.x = Math.PI / 2;
+const aTip = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.085, 4), steelMat);
+aTip.rotation.x = -Math.PI / 2; aTip.position.z = -0.42;
+for (let i = 0; i < 3; i++) {
+  const f = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.028, 0.12), new THREE.MeshStandardMaterial({ color: '#ede4d5', roughness: 0.9 }));
+  f.position.z = 0.34; f.rotation.z = (i * Math.PI * 2) / 3;
+  f.position.y = Math.cos(f.rotation.z) * 0.016;
+  f.position.x = -Math.sin(f.rotation.z) * 0.016;
+  arrowGroup.add(f);
+}
+arrowGroup.add(aShaft, aTip);
+scene.add(arrowGroup);
+
+// ================= 6. SPARK & MOLTEN DEBRIS PARTICLE POOLS =================
+const SPARK_N = 180;
+const sPos = new Float32Array(SPARK_N * 3);
+const sVel = [];
+for (let i = 0; i < SPARK_N; i++) {
+  sVel.push(new THREE.Vector3((rand() - 0.5) * 2.8, (rand() - 0.1) * 2.4, 0.7 + rand() * 2.8));
+}
+const sGeo = new THREE.BufferGeometry(); sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+const sMat = new THREE.PointsMaterial({ color: '#ffca72', size: 0.028, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+const sparks = new THREE.Points(sGeo, sMat);
+scene.add(sparks);
+
+// Spinning molten debris chunks for penetration shot
+const DEBRIS_N = 28;
+const debrisGroup = new THREE.Group();
+const debrisList = [];
+for (let i = 0; i < DEBRIS_N; i++) {
+  const dm = new THREE.Mesh(new THREE.DodecahedronGeometry(0.012 + rand() * 0.014, 0), new THREE.MeshStandardMaterial({ color: '#ffb36b', metalness: 0.9, roughness: 0.2, emissive: '#ff5500', emissiveIntensity: 0.6 }));
+  debrisGroup.add(dm);
+  debrisList.push({ mesh: dm, v: new THREE.Vector3((rand() - 0.5) * 2.1, (rand() - 0.15) * 1.8, -0.8 - rand() * 2.6), r: new THREE.Vector3(rand()*12, rand()*12, rand()*12) });
+}
+scene.add(debrisGroup);
+
+function updateSparks(lt, origin, dirZ = 1) {
+  if (lt <= 0 || lt > 1.2) { sMat.opacity = 0; return; }
+  sMat.opacity = Math.max(0, 1 - lt / 1.15);
+  const a = sGeo.attributes.position.array;
+  for (let i = 0; i < SPARK_N; i++) {
+    const v = sVel[i];
+    a[i*3]   = origin.x + v.x * lt;
+    a[i*3+1] = Math.max(0.02, origin.y + v.y * lt - 2.3 * lt * lt);
+    a[i*3+2] = origin.z + v.z * lt * dirZ;
+  }
+  sGeo.attributes.position.needsUpdate = true;
+}
+
+function updateDebris(lt, origin) {
+  if (lt <= 0 || lt > 1.8) { debrisGroup.visible = false; return; }
+  debrisGroup.visible = true;
+  for (const d of debrisList) {
+    d.mesh.position.set(
+      origin.x + d.v.x * lt,
+      Math.max(0.02, origin.y + d.v.y * lt - 2.2 * lt * lt),
+      origin.z + d.v.z * lt
+    );
+    d.mesh.rotation.set(d.r.x * lt, d.r.y * lt, d.r.z * lt);
+  }
+}
+
+const capEl = document.getElementById('caption');
+const fadeEl = document.getElementById('fade');
+const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
+const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+const range = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+
+window.DURATION = DURATION;
+window.renderAt = function(t) {
+  // Active bold white English caption
+  let txt = '';
+  for (const c of CAPTIONS) {
+    if (t >= c[0] && t <= c[2]) { txt = c[1]; break; }
+  }
+  capEl.textContent = txt;
+
+  // Crisp Zack D. dip-to-black on the "But" turn
+  let fd = 0;
+  if (t > 5.75 && t < 6.25) fd = t < 6.0 ? range(t, 5.75, 6.0) : 1 - range(t, 6.0, 6.25);
+  fadeEl.style.opacity = String(fd);
+
+  // Reset per-frame
+  person.visible = false;
+  wornPlateGroup.visible = false;
+  pistolGroup.visible = false;
+  bulletGroup.visible = false; bulletGroup.scale.set(1.6, 1.6, 1.6);
+  chainGroup.visible = false;
+  standFront.visible = false; standBack.visible = false;
+  arrowGroup.visible = false;
+  tracer.material.opacity = 0;
+  flashCore.material.opacity = 0; flashOuter.material.opacity = 0;
+  shockRing.material.opacity = 0;
+  rippleUniforms.uIntensity.value = 0;
+  sMat.opacity = 0;
+  debrisGroup.visible = false;
+  hitLight.intensity = 0;
+  machRings.forEach(m => m.material.opacity = 0);
+
+  let sx = 0, sy = 0;
+  const hitPos = new THREE.Vector3(0, 1.29, 0.22);
+
+  if (t < 2.6) {
+    // SHOT 1: Pistol fires at MikeAlger wearing the steel breastplate!
+    person.visible = true;
+    wornPlateGroup.visible = true;
+    person.position.set(0, 0, -0.02);
+    posePerson(t, 0, lerp(0.14, -0.05, range(t, 0, 2.6)), -0.03);
+
+    pistolGroup.visible = true;
+    const kick = t > 0.35 ? Math.exp(-(t - 0.35) * 9) : 0;
+    pistolGroup.position.set(-0.28, 1.28, 0.92 + kick * 0.06);
+    pistolGroup.rotation.set(-kick * 0.18, Math.PI - 0.24, 0);
+    slide.position.z = 0.005 - kick * 0.06;
+
+    const fl = t > 0.34 && t < 0.72 ? 1 - range(t, 0.34, 0.72) : 0;
+    flashCore.material.opacity = fl * 0.65; flashCore.scale.set(0.35 + fl * 0.3, 0.35 + fl * 0.3, 0.8 + fl * 0.5);
+    flashOuter.material.opacity = fl * 0.42;
+    hitLight.position.set(-0.2, 1.32, 0.75); hitLight.intensity = fl * 2.2;
+
+    if (t > 0.35) {
+      bulletGroup.visible = true;
+      const bt = range(t, 0.35, 2.6);
+      bulletGroup.position.set(lerp(-0.22, -0.03, bt), lerp(1.31, 1.29, bt), lerp(0.75, 0.26, bt));
+      bulletGroup.rotation.set(0, Math.PI, t * 28);
+    }
+
+    const k = smooth(range(t, 0, 2.6));
+    camera.fov = 34;
+    camera.position.set(lerp(0.62, 0.28, k), lerp(1.48, 1.44, k), lerp(1.92, 1.68, k));
+    camera.lookAt(0, 1.36, 0.1);
+    if (t > 0.35 && t < 0.7) { sx = Math.sin(t*70)*0.012; sy = Math.cos(t*65)*0.01; }
+  } else if (t < 6.0) {
+    // SHOT 2: Macro riding-with-the-bullet + supersonic Mach shockwave cones
+    const lt = t - 2.6;
+    bulletGroup.visible = true;
+    bulletGroup.position.set(0, 1.32, 0);
+    bulletGroup.scale.set(3.2, 3.2, 3.2);
+    bulletGroup.rotation.set(0, 0, lt * 22);
+
+    machRings.forEach((m, i) => {
+      const p = ((lt * 1.3 + i * 0.25) % 1);
+      m.position.set(0, 1.32, 0.18 - p * 0.92);
+      m.scale.setScalar(0.65 + p * 2.9);
+      m.material.opacity = (1 - p) * 0.48;
+    });
+    tracer.position.set(0, 1.32, -1.05); tracer.material.opacity = 0.28;
+    hitLight.position.set(0, 1.32, -0.22); hitLight.intensity = 1.2;
+
+    const k = smooth(range(lt, 0, 3.4));
+    camera.fov = 34;
+    camera.position.set(lerp(0.68, -0.58, k), lerp(1.42, 1.26, k), lerp(0.75, 0.58, k));
+    camera.lookAt(0, 1.32, -0.08);
+  } else if (t < 9.4) {
+    // SHOT 3: Real 3D woven chainmail rings ripple right in front of MikeAlger!
+    const lt = t - 6.0;
+    const hitT = 1.1;
+    const imp = Math.max(0, lt - hitT);
+    person.visible = true;
+    person.position.set(0, 0, -0.14);
+    posePerson(t, imp > 0 ? Math.sin(range(imp, 0, 1.1) * Math.PI) * 0.35 : 0, -0.08, -0.02);
+
+    chainGroup.visible = true;
+    chainGroup.position.set(0, 1.29, 0.14);
+    chainGroup.scale.setScalar(0.72);
+
+    for (const ring of chainRings) {
+      const wave = imp > 0 ? Math.sin(ring.userData.dist * 26 - imp * 16) * Math.exp(-ring.userData.dist * 3.5) * Math.exp(-imp * 2.2) : 0;
+      ring.position.z = wave * -0.08;
+    }
+
+    bulletGroup.visible = true;
+    if (lt < hitT) {
+      bulletGroup.position.set(0, 1.29, lerp(1.25, 0.2, lt / hitT));
+      bulletGroup.rotation.set(0, 0, lt * 24);
+    } else {
+      bulletGroup.position.set(0, 1.29, 0.2);
+      bulletGroup.scale.set(1.6 + Math.min(2.0, imp * 3.2), 1.6 + Math.min(2.0, imp * 3.2), Math.max(0.45, 1.6 - imp * 2.2));
+      hitLight.position.set(0, 1.29, 0.32); hitLight.intensity = 2.0 * Math.exp(-imp * 5);
+      shockRing.position.set(0, 1.29, 0.22); shockRing.scale.setScalar(1 + imp * 5.2); shockRing.material.opacity = Math.max(0, 0.55 - imp * 1.4);
+      updateSparks(imp, new THREE.Vector3(0, 1.29, 0.21), 1);
+      sx = Math.sin(imp * 65) * 0.014 * Math.exp(-imp * 3.5);
+    }
+
+    const k = smooth(range(lt, 0, 3.4));
+    camera.fov = 33;
+    camera.position.set(lerp(0.55, -0.32, k), lerp(1.48, 1.42, k), lerp(1.58, 1.38, k));
+    camera.lookAt(0, 1.38, 0.05);
+  } else if (t < 14.0) {
+    // SHOT 4: MikeAlger wearing brushed steel plate + mushroom bullet + glowing red GLSL force ripple
+    const lt = t - 9.4;
+    const hitT = 1.6;
+    const imp = Math.max(0, lt - hitT);
+    person.visible = true;
+    wornPlateGroup.visible = true;
+    person.position.set(0, 0, -0.02);
+    posePerson(t, imp > 0 ? Math.sin(range(imp, 0, 1.2) * Math.PI) * 0.42 : 0, lerp(-0.1, 0.12, smooth(range(lt, 0, 4.6))), 0.01);
+
+    bulletGroup.visible = true;
+    if (lt < hitT) {
+      bulletGroup.position.set(0, 1.29, lerp(1.18, 0.22, lt / hitT));
+      bulletGroup.rotation.set(0, 0, lt * 22);
+    } else {
+      bulletGroup.position.set(0, 1.29, 0.22);
+      const flat = Math.min(1, imp * 2.4);
+      bulletGroup.scale.set(1.8 + flat * 2.0, 1.8 + flat * 2.0, 1.8 - flat * 1.15);
+      rippleUniforms.uTime.value = imp;
+      rippleUniforms.uIntensity.value = Math.min(1, imp * 3.5) * (0.85 + 0.15 * Math.sin(imp * 7));
+      hitLight.position.set(0, 1.29, 0.35); hitLight.intensity = 2.4 * Math.exp(-imp * 4.5);
+      shockRing.position.set(0, 1.29, 0.24); shockRing.scale.setScalar(1 + imp * 5.8); shockRing.material.opacity = Math.max(0, 0.65 - imp * 1.1);
+      updateSparks(imp, hitPos, 1);
+      sx = Math.sin(imp * 70) * 0.014 * Math.exp(-imp * 3.2);
+    }
+
+    const k = smooth(range(lt, 0, 4.6));
+    camera.fov = 33;
+    camera.position.set(lerp(-0.48, 0.42, k), lerp(1.48, 1.42, k), lerp(1.46, 1.32, k));
+    camera.lookAt(0, 1.40, 0.05);
+  } else if (t < 17.5) {
+    // SHOT 5: Feathered steel bodkin arrow strikes MikeAlger's plate & jolts him back
+    const lt = t - 14.0;
+    const hitT = 1.3;
+    const imp = Math.max(0, lt - hitT);
+    person.visible = true;
+    wornPlateGroup.visible = true;
+    person.position.set(0, 0, -0.02);
+    posePerson(t, imp > 0 ? Math.sin(range(imp, 0, 1.0) * Math.PI) * 0.68 : 0, 0.16, imp > 0 ? -0.14 * Math.sin(range(imp, 0, 0.8) * Math.PI) : 0);
+
+    arrowGroup.visible = true;
+    if (lt < hitT) {
+      arrowGroup.position.set(0, 1.29, lerp(1.85, 0.46, lt / hitT));
+    } else {
+      arrowGroup.position.set(0, 1.29, 0.46);
+      const wob = Math.sin(imp * 42) * 0.042 * Math.exp(-imp * 2.5);
+      arrowGroup.rotation.x = wob; arrowGroup.rotation.y = wob * 0.6;
+      rippleUniforms.uTime.value = imp;
+      rippleUniforms.uIntensity.value = 0.78 * Math.exp(-imp * 0.55);
+      hitLight.position.set(0, 1.29, 0.30); hitLight.intensity = 1.6 * Math.exp(-imp * 6);
+      updateSparks(imp, hitPos, 1);
+      sx = Math.sin(imp * 60) * 0.01 * Math.exp(-imp * 4);
+    }
+
+    const k = smooth(range(lt, 0, 3.5));
+    camera.fov = 33;
+    camera.position.set(lerp(0.82, 0.52, k), lerp(1.48, 1.44, k), lerp(1.52, 1.36, k));
+    camera.lookAt(0, 1.39, 0.06);
+  } else {
+    // SHOT 6: FINALE — bullet punches straight through MikeAlger's front armor AND rear armor stand!
+    const lt = t - 17.5;
+    const hit1 = 1.3;
+    const imp = Math.max(0, lt - hit1);
+    person.visible = true;
+    wornPlateGroup.visible = true;
+    person.position.set(0, 0, -0.02);
+    posePerson(t, imp > 0 ? Math.sin(range(imp, 0, 1.2) * Math.PI) * 0.75 : 0, -0.18, imp > 0 ? -0.18 * Math.sin(range(imp, 0, 1.0) * Math.PI) : 0);
+    standBack.visible = true;
+
+    bulletGroup.visible = true;
+    const zPos = lerp(1.25, -1.85, range(lt, 0, 2.5));
+    bulletGroup.position.set(0, 1.29, zPos);
+    bulletGroup.scale.set(2.2, 2.2, 2.2);
+    bulletGroup.rotation.set(0, 0, lt * 32);
+
+    if (lt > hit1) {
+      tracer.position.set(0, 1.29, -0.35);
+      tracer.material.opacity = Math.max(0, 0.85 - imp * 0.35);
+      rippleUniforms.uTime.value = imp;
+      rippleUniforms.uIntensity.value = Math.exp(-imp * 0.4);
+      hitLight.position.set(0, 1.29, -0.15); hitLight.intensity = 3.0 * Math.exp(-imp * 2.5);
+      shockRing.position.set(0, 1.29, 0.24); shockRing.scale.setScalar(1 + imp * 7.5); shockRing.material.opacity = Math.max(0, 0.75 - imp * 0.9);
+      updateSparks(imp, new THREE.Vector3(0, 1.29, -0.58), -1);
+      updateDebris(imp, new THREE.Vector3(0, 1.29, -0.55));
+      sx = Math.sin(imp * 75) * 0.016 * Math.exp(-imp * 2.8);
+      sy = Math.cos(imp * 68) * 0.012 * Math.exp(-imp * 2.8);
+    }
+
+    const k = smooth(range(lt, 0, Math.max(0.1, DURATION - 17.5)));
+    camera.fov = 40;
+    camera.position.set(lerp(2.05, 1.72, k), lerp(1.52, 1.44, k), lerp(1.32, 0.08, k));
+    camera.lookAt(0, 1.34, -0.26);
+  }
+
+  camera.position.x += sx; camera.position.y += sy;
+  camera.updateProjectionMatrix();
+  composer.render();
+};
+
+window.ready = true;
+window.renderAt(1.0);
+</script>
+</body>
+</html>
