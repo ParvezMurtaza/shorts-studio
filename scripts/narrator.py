@@ -92,18 +92,31 @@ async def _synth_edge_beats(job_dir: Path, beats, voice: str, base_rate: str, ba
     all_words = []
     parts = []
     t_cur = 0.0
+    fallback_voices = [voice, "en-US-ChristopherNeural", "en-US-AndrewNeural", "en-US-GuyNeural"]
     for i, (text, rate, pitch, pause) in enumerate(beats):
         use_rate = rate or base_rate
         use_pitch = pitch or base_pitch
         mp3 = job_dir / f"_b{i}.mp3"
-        comm = edge_tts.Communicate(text, voice, rate=use_rate, pitch=use_pitch, boundary="WordBoundary")
         words = []
-        with open(mp3, "wb") as f:
-            async for ch in comm.stream():
-                if ch["type"] == "audio":
-                    f.write(ch["data"])
-                elif ch["type"] == "WordBoundary":
-                    words.append({"text": ch["text"], "start": ch["offset"] / 1e7, "end": (ch["offset"] + ch["duration"]) / 1e7})
+        last_err = None
+        for attempt_voice in fallback_voices:
+            try:
+                words = []
+                comm = edge_tts.Communicate(text, attempt_voice, rate=use_rate, pitch=use_pitch, boundary="WordBoundary")
+                with open(mp3, "wb") as f:
+                    async for ch in comm.stream():
+                        if ch["type"] == "audio":
+                            f.write(ch["data"])
+                        elif ch["type"] == "WordBoundary":
+                            words.append({"text": ch["text"], "start": ch["offset"] / 1e7, "end": (ch["offset"] + ch["duration"]) / 1e7})
+                if mp3.exists() and mp3.stat().st_size > 1000:
+                    last_err = None
+                    break
+            except Exception as e:
+                last_err = e
+                await asyncio.sleep(0.8)
+        if last_err is not None:
+            raise last_err
         trim = job_dir / f"_b{i}.wav"
         subprocess.run(
             ["ffmpeg", "-y", "-v", "error", "-i", str(mp3), "-af", "silenceremove=start_periods=1:start_threshold=-42dB:stop_periods=-1:stop_duration=0.11:stop_threshold=-42dB", "-ar", "44100", "-ac", "1", str(trim)],
