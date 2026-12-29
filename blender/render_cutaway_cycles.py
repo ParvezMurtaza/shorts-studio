@@ -381,7 +381,7 @@ def build_scene(args):
     cam.data.dof.use_dof = True
     cam.data.dof.focus_object = focus_empty
     cam.data.dof.aperture_fstop = 4.0
-    scene.camera = cam
+    bpy.context.scene.camera = cam
 
     cam_keys = [
         # Shot 1: Wide low-angle 3/4 establishing approach showing full stud + wet asphalt road!
