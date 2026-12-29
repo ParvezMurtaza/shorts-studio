@@ -1,0 +1,6 @@
+{
+  "appUrl": "https://modal.com/apps/parvez-murtaza1/main/deployed/shorts-studio-cycles",
+  "webhookUrl": "https://parvez-murtaza1--shorts-studio-cycles-webhook.us-east.modal.run",
+  "gpu": "T4",
+  "engine": "blender-4.2-cycles"
+}
