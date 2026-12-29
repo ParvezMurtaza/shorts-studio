@@ -51,13 +51,17 @@ if modal is not None:
         ]
         if still >= 0:
             cmd += ["--still", str(still)]
-        subprocess.run(cmd, check=True)
+        res_proc = subprocess.run(cmd, capture_output=True, text=True)
+        if res_proc.returncode != 0 or not Path(out_path).exists():
+            err_tail = (res_proc.stderr or "")[-2500:]
+            out_tail = (res_proc.stdout or "")[-1500:]
+            return {"__error__": True, "code": res_proc.returncode, "stderr": err_tail, "stdout": out_tail}
         return Path(out_path).read_bytes()
 
     @app.function(image=blender_image, gpu="T4", timeout=900)
     @modal.fastapi_endpoint(method="POST")
     def webhook(payload: dict):
-        from fastapi.responses import Response
+        from fastapi.responses import JSONResponse, Response
 
         frames = int(payload.get("frames", 240))
         samples = int(payload.get("samples", 48))
@@ -66,6 +70,8 @@ if modal is not None:
         return_video = bool(payload.get("return_video", True))
 
         data = render_cutaway_job.remote(frames=frames, samples=samples, res=res, still=still)
+        if isinstance(data, dict) and data.get("__error__"):
+            return JSONResponse(status_code=500, content=data)
         if not return_video:
             return {"ok": True, "bytes": len(data), "still": still}
 

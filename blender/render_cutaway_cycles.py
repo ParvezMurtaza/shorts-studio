@@ -183,7 +183,10 @@ def add_bevel(obj, width=0.015, segments=4):
     m = obj.modifiers.new("Bevel", "BEVEL")
     m.width = width
     m.segments = segments
-    bpy.ops.object.shade_smooth()
+    try:
+        bpy.ops.object.shade_smooth()
+    except Exception:
+        pass
 
 
 def build_scene(args):
@@ -345,10 +348,11 @@ def build_scene(args):
         carrier_rig.keyframe_insert("location", index=2, frame=f)
 
     # Reflectors flash brighter right after the tire clears & wiper cleans them!
-    bsdf_refl = refl_mat.node_tree.nodes["Principled BSDF"]
-    for f, es in [(1, 0.35), (int(n_frames * 0.52), 0.15), (int(n_frames * 0.66), 4.2), (n_frames, 1.8)]:
-        bsdf_refl.inputs["Emission Strength"].default_value = es
-        bsdf_refl.inputs["Emission Strength"].keyframe_insert("default_value", frame=f)
+    bsdf_refl = refl_mat.node_tree.nodes.get("Principled BSDF")
+    if bsdf_refl and "Emission Strength" in bsdf_refl.inputs:
+        for f, es in [(1, 0.35), (int(n_frames * 0.52), 0.15), (int(n_frames * 0.66), 4.2), (n_frames, 1.8)]:
+            bsdf_refl.inputs["Emission Strength"].default_value = es
+            bsdf_refl.inputs["Emission Strength"].keyframe_insert("default_value", frame=f)
 
     # 6. Dramatic Cinematic Lighting (warm headlight key + cool moonlight rim + soft fill)
     def add_area(name, loc, tgt, energy, color, size):

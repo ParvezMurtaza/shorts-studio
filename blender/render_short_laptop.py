@@ -100,8 +100,12 @@ def main():
     print(f"[Modal T4] Mode={'STILL ' + str(args.still) if is_still else f'{args.frames} frames @ 30fps'} · {args.res} · {args.samples} samples")
 
     req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=900) as resp:
-        data = resp.read()
+    try:
+        with urllib.request.urlopen(req, timeout=900) as resp:
+            data = resp.read()
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")
+        raise SystemExit(f"[Modal HTTP {e.code}] {body}")
 
     raw_path.write_bytes(data)
     print(f"[Cycles] Saved {len(data) / 1e6:.2f} MB -> {raw_path}")
